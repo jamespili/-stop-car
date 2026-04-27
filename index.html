@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>停车记录</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue: #2F80ED;
+    --blue-dark: #1A6CD4;
+    --blue-light: #EBF3FD;
+    --green: #27AE60;
+    --green-light: #E8F8EF;
+    --orange: #F2994A;
+    --red: #EB5757;
+    --bg: #F7F8FA;
+    --white: #FFFFFF;
+    --text: #1A1A2E;
+    --text-2: #4A5568;
+    --text-3: #9CA3AF;
+    --shadow: 0 2px 16px rgba(0,0,0,0.08);
+    --radius: 18px;
+    --radius-sm: 12px;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%;
+    font-family: 'Noto Sans SC', -apple-system, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  /* ── APP SHELL ── */
+  .app {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    padding-top: var(--safe-top);
+  }
+
+  /* ── STATUS BAR (real time) ── */
+  .status-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 20px 4px;
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  #clock { font-size: 15px; font-weight: 700; color: var(--text); }
+  .status-icons { display: flex; gap: 5px; align-items: center; }
+  .status-icons svg { width: 16px; height: 16px; fill: var(--text); }
+
+  /* ── SCROLL AREA ── */
+  .scroll-area {
+    flex: 1; overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+  }
+  .scroll-area::-webkit-scrollbar { display: none; }
+
+  /* ── HEADER ── */
+  .header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 10px 20px 6px;
+  }
+  .header h1 { font-size: 26px; font-weight: 900; color: var(--text); letter-spacing: -0.5px; }
+  .gps-status {
+    display: flex; align-items: center; gap: 5px;
+    margin-top: 4px; font-size: 12px; color: var(--text-2);
+  }
+  .gps-status svg { width: 12px; height: 12px; fill: var(--blue); }
+  .gps-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-3); transition: background 0.4s;
+  }
+  .gps-dot.active { background: var(--green); animation: blink 2s infinite; }
+  .gps-dot.weak   { background: var(--orange); }
+  .gps-dot.error  { background: var(--red); }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  .menu-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--white); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--shadow);
+  }
+  .menu-btn svg { width: 18px; height: 18px; fill: var(--text-2); }
+
+  /* ── RECORD BUTTON ── */
+  .record-section { padding: 10px 20px 0; }
+  .record-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #3A8FF5 0%, #2F80ED 60%, #1E6FD4 100%);
+    border-radius: 22px; padding: 26px 20px;
+    border: none; cursor: pointer; position: relative; overflow: hidden;
+    box-shadow: 0 8px 28px rgba(47,128,237,.38);
+    transition: transform .15s, box-shadow .15s;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    -webkit-user-select: none; user-select: none;
+  }
+  .record-btn:active { transform: scale(.97); box-shadow: 0 4px 14px rgba(47,128,237,.28); }
+  .record-btn.recorded {
+    background: linear-gradient(135deg, #30C86B 0%, #27AE60 100%);
+    box-shadow: 0 8px 28px rgba(39,174,96,.38);
+  }
+  .record-btn::before {
+    content:''; position:absolute; top:-40%; left:-20%;
+    width:60%; height:180%; background:rgba(255,255,255,.08);
+    transform:rotate(20deg); pointer-events:none;
+  }
+  .car-icon-wrap {
+    width: 70px; height: 70px; border-radius: 50%;
+    background: rgba(255,255,255,.18);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .car-icon-wrap svg { width: 36px; height: 36px; fill: white; }
+  .record-btn h2 { font-size: 20px; font-weight: 800; color: white; letter-spacing: .5px; }
+  .record-btn p  { font-size: 13px; color: rgba(255,255,255,.82); }
+
+  /* Ripple */
+  .ripple {
+    position: absolute; border-radius: 50%;
+    background: rgba(255,255,255,.28);
+    transform: scale(0);
+    animation: ripple .65s linear;
+    pointer-events: none;
+  }
+  @keyframes ripple { to { transform:scale(4); opacity:0; } }
+
+  /* ── SIGNAL WARNING ── */
+  .signal-warn {
+    margin: 12px 20px 0;
+    background: #FFF8E1;
+    border-radius: 12px; padding: 11px 14px;
+    display: none; gap: 10px; align-items: flex-start;
+    border-left: 3px solid var(--orange);
+  }
+  .signal-warn.show { display: flex; }
+  .signal-warn svg { width: 15px; height: 15px; fill: var(--orange); flex-shrink:0; margin-top:1px; }
+  .signal-warn-text { font-size: 12px; color: #7A5C00; line-height: 1.65; }
+  .signal-warn-text strong { font-weight: 700; }
+
+  /* ── PERMISSION PROMPT ── */
+  .perm-prompt {
+    margin: 12px 20px 0;
+    background: var(--blue-light);
+    border-radius: 12px; padding: 14px;
+    display: none; gap: 10px; align-items: center;
+    border-left: 3px solid var(--blue);
+  }
+  .perm-prompt.show { display: flex; }
+  .perm-prompt svg { width: 20px; height: 20px; fill: var(--blue); flex-shrink:0; }
+  .perm-prompt-text { flex:1; font-size: 13px; color: var(--blue-dark); line-height: 1.6; }
+  .perm-prompt-text strong { font-weight: 700; }
+  .perm-btn {
+    background: var(--blue); color: white; border: none;
+    padding: 8px 14px; border-radius: 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    white-space: nowrap; font-family: inherit;
+  }
+
+  /* ── LOCATION CARD ── */
+  .card {
+    background: var(--white); border-radius: var(--radius);
+    box-shadow: var(--shadow); margin: 14px 20px 0; overflow: hidden;
+  }
+  .card-inner { padding: 16px; }
+  .loc-card-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px;
+  }
+  .loc-card-header h3 { font-size: 15px; font-weight: 700; color: var(--text); }
+  .badge {
+    font-size: 11px; font-weight: 700;
+    padding: 3px 9px; border-radius: 20px;
+  }
+  .badge.green { background: var(--green-light); color: var(--green); }
+  .badge.gray  { background: #F3F4F6; color: var(--text-3); }
+
+  .loc-body { display: flex; gap: 12px; }
+  .loc-info { flex: 1; }
+  .loc-name {
+    display: flex; align-items: flex-start; gap: 5px;
+    font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 3px;
+  }
+  .loc-name svg { width: 14px; height: 14px; fill: var(--blue); flex-shrink:0; margin-top:2px; }
+  .loc-coords {
+    margin-left: 19px; font-size: 11px; color: var(--text-3);
+    font-variant-numeric: tabular-nums; margin-bottom: 2px;
+  }
+  .loc-sub { margin-left: 19px; font-size: 12px; color: var(--text-2); }
+  .loc-meta {
+    display: flex; gap: 14px; margin-top: 10px; margin-left: 19px;
+    font-size: 12px; color: var(--text-3);
+  }
+  .loc-meta span { display: flex; align-items: center; gap: 4px; }
+  .loc-meta svg { width: 12px; height: 12px; fill: var(--text-3); }
+
+  .loc-photo-mock {
+    width: 70px; height: 70px; border-radius: 10px;
+    overflow: hidden; flex-shrink: 0;
+    background: #2a2a3e; position: relative;
+  }
+  .loc-photo-mock::after {
+    content:'C'; position:absolute; right:6px; top:50%;
+    transform: translateY(-50%);
+    font-size:28px; font-weight:900; color:var(--orange); font-family:sans-serif;
+  }
+  .loc-photo-mock .pm-pillar {
+    position:absolute; right:30px; top:0; bottom:0; width:8px;
+    background:rgba(255,255,255,.15);
+  }
+
+  /* Empty state inside card */
+  .empty-card {
+    padding: 24px 16px; text-align: center;
+  }
+  .empty-card svg { width: 48px; height: 48px; fill: var(--text-3); margin-bottom: 10px; }
+  .empty-card p { font-size: 13px; color: var(--text-3); line-height: 1.7; }
+
+  .card-actions {
+    display: flex; gap: 10px; padding: 12px 16px 16px;
+    border-top: 1px solid #F3F4F6;
+  }
+  .btn-primary {
+    flex:1; background:var(--blue); color:white; border:none;
+    border-radius: 12px; padding: 13px;
+    font-size:14px; font-weight:700; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    transition: background .15s, transform .1s; font-family:inherit;
+  }
+  .btn-primary:active { background:var(--blue-dark); transform:scale(.98); }
+  .btn-primary svg { width:15px; height:15px; fill:white; }
+  .btn-secondary {
+    flex:1; background:#F3F4F6; color:var(--text-2); border:none;
+    border-radius:12px; padding:13px;
+    font-size:14px; font-weight:600; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    transition:background .15s; font-family:inherit;
+  }
+  .btn-secondary:active { background:#E5E7EB; }
+  .btn-secondary svg { width:15px; height:15px; fill:var(--text-2); }
+
+  /* ── TOOLS ── */
+  .section-title { font-size:15px; font-weight:700; color:var(--text); padding:16px 20px 10px; }
+  .tools-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 20px; }
+  .tool-item {
+    background:var(--white); border-radius:var(--radius-sm); padding:13px 6px 11px;
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    box-shadow:var(--shadow); cursor:pointer; border:none;
+    transition:transform .15s, box-shadow .15s;
+  }
+  .tool-item:active { transform:scale(.93); box-shadow:0 1px 6px rgba(0,0,0,.06); }
+  .tool-icon {
+    width:40px; height:40px; border-radius:11px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tool-icon svg { width:21px; height:21px; }
+  .ti-photo { background:#EBF3FD; } .ti-photo svg { fill:var(--blue); }
+  .ti-note  { background:#FFF8E8; } .ti-note  svg { fill:var(--orange); }
+  .ti-bell  { background:var(--green-light); } .ti-bell svg { fill:var(--green); }
+  .ti-nav   { background:#F0EEFF; } .ti-nav   svg { fill:#7B61FF; }
+  .tool-label    { font-size:12px; font-weight:600; color:var(--text); }
+  .tool-sublabel { font-size:10px; color:var(--text-3); }
+
+  /* ── MAP ── */
+  .map-card { margin:14px 20px 0; }
+  .map-header { padding:14px 16px 10px; }
+  .map-header h3 { font-size:15px; font-weight:700; color:var(--text); }
+  .map-wrap { height:190px; background:#e8f0f8; position:relative; overflow:hidden; }
+  .map-svg { width:100%; height:100%; }
+  .map-badge {
+    position:absolute; bottom:10px; left:10px;
+    background:white; border-radius:20px; padding:6px 13px;
+    font-size:12px; font-weight:600; color:var(--text-2);
+    display:flex; align-items:center; gap:5px;
+    box-shadow:0 2px 12px rgba(0,0,0,.12);
+  }
+  .map-badge svg { width:12px; height:12px; fill:var(--text-2); }
+  .map-controls {
+    position:absolute; right:10px; bottom:32px;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .map-ctrl {
+    width:33px; height:33px; background:white; border-radius:8px;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 2px 8px rgba(0,0,0,.12); cursor:pointer; border:none;
+    font-size:11px; font-weight:700; color:var(--text-2);
+  }
+  .map-ctrl svg { width:15px; height:15px; fill:var(--text-2); }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; top: calc(var(--safe-top) + 60px);
+    left: 16px; right: 16px; z-index: 999;
+    background: var(--green); color: white; border-radius: 14px;
+    padding: 13px 16px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(39,174,96,.35);
+    transform: translateY(-80px); opacity: 0;
+    transition: transform .4s cubic-bezier(.34,1.56,.64,1), opacity .3s;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.error { background: var(--red); box-shadow: 0 8px 24px rgba(235,87,87,.3); }
+  .toast svg { width: 19px; height: 19px; fill: white; flex-shrink:0; }
+
+  /* ── BOTTOM NAV ── */
+  .bottom-nav {
+    background: var(--white); display: flex;
+    border-top: 1px solid #F0F1F3;
+    padding: 10px 0;
+    padding-bottom: calc(10px + var(--safe-bottom));
+    flex-shrink: 0;
+  }
+  .nav-item {
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
+    cursor:pointer; border:none; background:none; font-family:inherit;
+    padding: 4px 0; transition:opacity .15s;
+  }
+  .nav-item:active { opacity:.65; }
+  .nav-icon { width:24px; height:24px; display:flex; align-items:center; justify-content:center; }
+  .nav-icon svg { width:22px; height:22px; fill:var(--text-3); }
+  .nav-label { font-size:11px; font-weight:500; color:var(--text-3); }
+  .nav-item.active .nav-label { color:var(--blue); font-weight:700; }
+  .p-badge {
+    width:38px; height:38px; background:var(--blue); border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; font-weight:900; color:white;
+  }
+
+  .spacer { height: 24px; }
+
+  /* Accuracy pill */
+  .acc-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #F3F4F6; border-radius: 20px;
+    padding: 3px 10px; font-size: 11px; color: var(--text-2);
+    margin-left: 8px;
+  }
+  .acc-pill svg { width: 11px; height: 11px; fill: var(--text-3); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Toast -->
+  <div class="toast" id="toast">
+    <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+    <span id="toastMsg">停车位置已记录！</span>
+  </div>
+
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span id="clock">--:--</span>
+    <div class="status-icons">
+      <svg viewBox="0 0 24 24"><rect x="0" y="14" width="4" height="10" rx="1"/><rect x="5.5" y="9" width="4" height="15" rx="1"/><rect x="11" y="4" width="4" height="20" rx="1"/><rect x="16.5" y="0" width="4" height="24" rx="1" opacity="0.3"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 18.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0-5a6 6 0 014.24 1.76l-1.41 1.41A4 4 0 0012 15.5a4 4 0 00-2.83 1.17L7.76 15.26A6 6 0 0112 13.5zm0-5a11 11 0 017.78 3.22l-1.41 1.41A9 9 0 0012 10.5a9 9 0 00-6.37 2.63L4.22 11.72A11 11 0 0112 8.5z"/></svg>
+      <svg viewBox="0 0 24 12"><rect x="0" y="1" width="20" height="10" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><rect x="1.5" y="2.5" width="16" height="7" rx="1"/><path d="M21 4v4a2 2 0 000-4z"/></svg>
+    </div>
+  </div>
+
+  <!-- Scroll Area -->
+  <div class="scroll-area">
+
+    <!-- Header -->
+    <div class="header">
+      <div>
+        <h1>停车记录</h1>
+        <div class="gps-status">
+          <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg>
+          <span id="gpsLabel">等待定位…</span>
+          <div class="gps-dot" id="gpsDot"></div>
+        </div>
+      </div>
+      <button class="menu-btn" onclick="showMenu()">
+        <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </div>
+
+    <!-- Permission Prompt -->
+    <div class="perm-prompt" id="permPrompt">
+      <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+      <div class="perm-prompt-text">
+        <strong>需要位置权限</strong><br>
+        请允许访问位置，以便记录停车坐标
+      </div>
+      <button class="perm-btn" onclick="requestLocation()">授权</button>
+    </div>
+
+    <!-- Signal Warning -->
+    <div class="signal-warn" id="signalWarn">
+      <svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+      <div class="signal-warn-text">
+        <strong>定位信号弱（地下停车场）</strong><br>
+        建议同时：📷 拍照记录柱号 · 📝 添加备注辅助找车
+      </div>
+    </div>
+
+    <!-- Main Record Button -->
+    <div class="record-section">
+      <button class="record-btn" id="recordBtn" onclick="handleRecord(event)">
+        <div class="car-icon-wrap">
+          <svg id="btnIcon" viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+        </div>
+        <h2 id="btnTitle">记录停车位置</h2>
+        <p  id="btnSub">点击按钮，帮你记住停车位置</p>
+      </button>
+    </div>
+
+    <!-- Location Card -->
+    <div class="card" id="locCard">
+      <div class="card-inner">
+        <div class="loc-card-header">
+          <h3>当前停车位置</h3>
+          <span class="badge gray" id="locBadge">未记录</span>
+        </div>
+
+        <!-- Empty state -->
+        <div class="empty-card" id="emptyState">
+          <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99z"/></svg>
+          <p>你还没有记录停车位置<br>点击上方大按钮开始记录</p>
+        </div>
+
+        <!-- Recorded state -->
+        <div class="loc-body" id="locBody" style="display:none">
+          <div class="loc-info">
+            <div class="loc-name">
+              <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+              <span id="locName">解析中…</span>
+            </div>
+            <div class="loc-coords" id="locCoords">--</div>
+            <div class="loc-sub" id="locSub"></div>
+            <div class="loc-meta">
+              <span>
+                <svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg>
+                <span id="locTime">--</span>
+              </span>
+              <span>
+                <svg viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0013 3.06V1h-2v2.06A8.994 8.994 0 003.06 11H1v2h2.06A8.994 8.994 0 0011 20.94V23h2v-2.06A8.994 8.994 0 0020.94 13H23v-2h-2.06z"/></svg>
+                精度 <span id="locAcc">--</span>m
+              </span>
+            </div>
+          </div>
+          <div class="loc-photo-mock"><div class="pm-pillar"></div></div>
+        </div>
+      </div>
+
+      <div class="card-actions" id="cardActions" style="display:none">
+        <button class="btn-primary" onclick="openNavigation()">
+          <svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+          去找车
+        </button>
+        <button class="btn-secondary" onclick="reRecord()">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          再记一次
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Tools -->
+    <div class="section-title">快捷工具</div>
+    <div class="tools-grid">
+      <button class="tool-item" onclick="takePhoto()">
+        <div class="tool-icon ti-photo">
+          <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 110-6.4 3.2 3.2 0 010 6.4zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+        </div>
+        <span class="tool-label">拍照</span>
+        <span class="tool-sublabel">拍车位照片</span>
+      </button>
+      <button class="tool-item" onclick="addNote()">
+        <div class="tool-icon ti-note">
+          <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+        </div>
+        <span class="tool-label">备注</span>
+        <span class="tool-sublabel">添加备注</span>
+      </button>
+      <button class="tool-item" onclick="setReminder()">
+        <div class="tool-icon ti-bell">
+          <svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+        </div>
+        <span class="tool-label">提醒</span>
+        <span class="tool-sublabel">停车时长提醒</span>
+      </button>
+      <button class="tool-item" onclick="openNavigation()">
+        <div class="tool-icon ti-nav">
+          <svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+        </div>
+        <span class="tool-label">路线预览</span>
+        <span class="tool-sublabel">查看路线</span>
+      </button>
+    </div>
+
+    <!-- Map Preview -->
+    <div class="card map-card">
+      <div class="map-header"><h3>位置预览</h3></div>
+      <div class="map-wrap" id="mapWrap">
+        <svg class="map-svg" viewBox="0 0 350 190" xmlns="http://www.w3.org/2000/svg">
+          <rect width="350" height="190" fill="#e8f0f8"/>
+          <rect x="0" y="75" width="350" height="30" fill="#fff" opacity="0.9"/>
+          <rect x="130" y="0" width="30" height="190" fill="#fff" opacity="0.9"/>
+          <line x1="0" y1="90" x2="120" y2="90" stroke="#ddd" stroke-width="1" stroke-dasharray="10,7"/>
+          <line x1="170" y1="90" x2="350" y2="90" stroke="#ddd" stroke-width="1" stroke-dasharray="10,7"/>
+          <line x1="145" y1="0" x2="145" y2="68" stroke="#ddd" stroke-width="1" stroke-dasharray="10,7"/>
+          <line x1="145" y1="112" x2="145" y2="190" stroke="#ddd" stroke-width="1" stroke-dasharray="10,7"/>
+          <rect x="5" y="5" width="118" height="64" rx="6" fill="#d4dce8" opacity="0.7"/>
+          <text x="64" y="41" text-anchor="middle" font-size="9" fill="#6b7a99" font-family="sans-serif">停车位置</text>
+          <rect x="5" y="115" width="78" height="65" rx="6" fill="#d4dce8" opacity="0.6"/>
+          <rect x="170" y="5" width="80" height="62" rx="6" fill="#c8d8e8" opacity="0.6"/>
+          <rect x="170" y="115" width="110" height="65" rx="6" fill="#c8d8e8" opacity="0.5"/>
+          <!-- animated dashed path -->
+          <path id="navPath" d="M75 145 Q100 120 120 100 Q130 92 145 88 Q160 82 178 65 Q188 55 192 42"
+                stroke="#2F80ED" stroke-width="2.5" stroke-dasharray="7,5" fill="none" stroke-linecap="round"
+                stroke-dashoffset="200">
+            <animate attributeName="stroke-dashoffset" from="200" to="0" dur="2s" fill="freeze"/>
+          </path>
+          <!-- User dot -->
+          <circle cx="75" cy="145" r="10" fill="#2F80ED" opacity="0.2"/>
+          <circle cx="75" cy="145" r="6"  fill="#2F80ED"/>
+          <circle cx="75" cy="145" r="3"  fill="white"/>
+          <!-- Car marker -->
+          <circle cx="192" cy="42" r="15" fill="#2F80ED"/>
+          <text x="192" y="47" text-anchor="middle" font-size="14" fill="white">🚗</text>
+        </svg>
+        <div class="map-badge">
+          <svg viewBox="0 0 24 24"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg>
+          约 2 分钟 &nbsp;120 m
+        </div>
+        <div class="map-controls">
+          <button class="map-ctrl">
+            <svg viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0013 3.06V1h-2v2.06A8.994 8.994 0 003.06 11H1v2h2.06A8.994 8.994 0 0011 20.94V23h2v-2.06A8.994 8.994 0 0020.94 13H23v-2h-2.06z"/></svg>
+          </button>
+          <button class="map-ctrl" style="font-weight:700;font-size:11px;color:#555">3D</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+  </div><!-- /scroll-area -->
+
+  <!-- Bottom Nav -->
+  <div class="bottom-nav">
+    <button class="nav-item active">
+      <div class="nav-icon"><div class="p-badge">P</div></div>
+      <span class="nav-label" style="color:var(--blue);font-weight:700;">停车</span>
+    </button>
+    <button class="nav-item" onclick="showHistory()">
+      <div class="nav-icon"><svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg></div>
+      <span class="nav-label">记录</span>
+    </button>
+    <button class="nav-item">
+      <div class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></div>
+      <span class="nav-label">我的</span>
+    </button>
+  </div>
+</div><!-- /app -->
+
+<script>
+/* ══════════════════════════════════════
+   STATE
+══════════════════════════════════════ */
+const STATE_KEY = 'parkingRecord_v2';
+let currentPos = null;   // live GPS position
+let savedRecord = null;  // persisted record
+let watchId = null;
+let locationGranted = false;
+
+/* ══════════════════════════════════════
+   INIT
+══════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  updateClock();
+  setInterval(updateClock, 1000);
+  loadSavedRecord();
+  initLocation();
+});
+
+/* ══════════════════════════════════════
+   CLOCK
+══════════════════════════════════════ */
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.getHours().toString().padStart(2,'0') + ':' +
+    now.getMinutes().toString().padStart(2,'0');
+}
+
+/* ══════════════════════════════════════
+   LOCATION
+══════════════════════════════════════ */
+function initLocation() {
+  if (!('geolocation' in navigator)) {
+    setGpsState('error', '不支持定位');
+    showPermPrompt(false);
+    return;
+  }
+  // Try silently first
+  navigator.permissions && navigator.permissions.query({name:'geolocation'})
+    .then(result => {
+      if (result.state === 'granted') {
+        startWatch();
+      } else if (result.state === 'prompt') {
+        showPermPrompt(true);
+      } else {
+        setGpsState('error', '定位已被禁止');
+        showPermPrompt(false);
+      }
+    })
+    .catch(() => {
+      // permissions API not available (iOS), try directly
+      startWatch();
+    });
+}
+
+function requestLocation() {
+  document.getElementById('permPrompt').classList.remove('show');
+  startWatch();
+}
+
+function startWatch() {
+  setGpsState('searching', '定位中…');
+  watchId = navigator.geolocation.watchPosition(
+    onPositionSuccess,
+    onPositionError,
+    {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 5000
+    }
+  );
+}
+
+function onPositionSuccess(pos) {
+  currentPos = pos;
+  locationGranted = true;
+  document.getElementById('permPrompt').classList.remove('show');
+
+  const acc = Math.round(pos.coords.accuracy);
+  if (acc <= 20) {
+    setGpsState('active', `定位中 · 精度 ${acc}m`);
+    document.getElementById('signalWarn').classList.remove('show');
+  } else if (acc <= 60) {
+    setGpsState('weak', `信号偏弱 · 精度 ${acc}m`);
+    document.getElementById('signalWarn').classList.remove('show');
+  } else {
+    setGpsState('weak', `信号弱 · 精度 ${acc}m`);
+    document.getElementById('signalWarn').classList.add('show');
+  }
+}
+
+function onPositionError(err) {
+  const msgs = {
+    1: '位置权限被拒绝，请在系统设置中开启',
+    2: '无法获取位置（地下信号弱）',
+    3: '定位超时，请重试'
+  };
+  setGpsState('error', msgs[err.code] || '定位失败');
+  if (err.code === 1) {
+    // Show hint to go to settings
+    showToast('请在设置 > 隐私 > 位置服务中开启', 'error', 3500);
+  } else {
+    document.getElementById('signalWarn').classList.add('show');
+  }
+}
+
+function setGpsState(state, label) {
+  document.getElementById('gpsLabel').textContent = label;
+  const dot = document.getElementById('gpsDot');
+  dot.className = 'gps-dot';
+  if (state === 'active')     dot.classList.add('active');
+  else if (state === 'weak')  dot.classList.add('weak');
+  else if (state === 'error') dot.classList.add('error');
+}
+
+function showPermPrompt(show) {
+  document.getElementById('permPrompt').classList.toggle('show', show);
+}
+
+/* ══════════════════════════════════════
+   RECORD
+══════════════════════════════════════ */
+function handleRecord(e) {
+  // Ripple effect
+  const btn = document.getElementById('recordBtn');
+  const rect = btn.getBoundingClientRect();
+  const ripple = document.createElement('div');
+  ripple.className = 'ripple';
+  const size = Math.max(btn.offsetWidth, btn.offsetHeight);
+  const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left - size/2;
+  const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top  - size/2;
+  ripple.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px`;
+  btn.appendChild(ripple);
+  setTimeout(() => ripple.remove(), 700);
+
+  // Vibrate
+  if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
+
+  if (!currentPos) {
+    if (!locationGranted) {
+      showToast('请先授权位置权限', 'error');
+      showPermPrompt(true);
+    } else {
+      showToast('正在获取定位，请稍候…', 'error');
+    }
+    return;
+  }
+
+  saveRecord(currentPos);
+}
+
+function saveRecord(pos) {
+  const now = new Date();
+  savedRecord = {
+    lat:  pos.coords.latitude,
+    lng:  pos.coords.longitude,
+    acc:  Math.round(pos.coords.accuracy),
+    time: now.toISOString(),
+    timeLabel: formatTime(now)
+  };
+
+  // Persist
+  try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e){}
+
+  // Update UI
+  renderRecord(savedRecord);
+  markBtnRecorded();
+  showToast('✅ 停车位置已记录！');
+
+  // Reverse geocode
+  reverseGeocode(savedRecord.lat, savedRecord.lng);
+}
+
+function loadSavedRecord() {
+  try {
+    const raw = localStorage.getItem(STATE_KEY);
+    if (raw) {
+      savedRecord = JSON.parse(raw);
+      renderRecord(savedRecord);
+      markBtnRecorded();
+    }
+  } catch(e) {}
+}
+
+function renderRecord(rec) {
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('locBody').style.display    = 'flex';
+  document.getElementById('cardActions').style.display = 'flex';
+  document.getElementById('locBadge').className = 'badge green';
+  document.getElementById('locBadge').textContent = '已记录';
+  document.getElementById('locCoords').textContent =
+    `${rec.lat.toFixed(6)}, ${rec.lng.toFixed(6)}`;
+  document.getElementById('locTime').textContent = rec.timeLabel || '--';
+  document.getElementById('locAcc').textContent  = rec.acc || '--';
+  if (rec.address) {
+    document.getElementById('locName').textContent = rec.address;
+  } else {
+    document.getElementById('locName').textContent = '解析地址中…';
+  }
+}
+
+function markBtnRecorded() {
+  const btn = document.getElementById('recordBtn');
+  btn.classList.add('recorded');
+  document.getElementById('btnIcon').innerHTML =
+    '<path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>';
+  document.getElementById('btnTitle').textContent = '已记录停车位置';
+  document.getElementById('btnSub').textContent   = '位置已锁定，点击「去找车」导航';
+}
+
+function reRecord() {
+  if (!currentPos) { showToast('定位未就绪，请稍候', 'error'); return; }
+  if (confirm('确定要重新记录停车位置吗？')) {
+    saveRecord(currentPos);
+  }
+}
+
+/* ══════════════════════════════════════
+   REVERSE GEOCODE
+  使用开放的 nominatim（离线可换高德/腾讯）
+══════════════════════════════════════ */
+function reverseGeocode(lat, lng) {
+  const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=zh`;
+  fetch(url, { headers: {'Accept-Language':'zh'} })
+    .then(r => r.json())
+    .then(data => {
+      const addr = data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      // Shorten
+      const short = addr.split(',').slice(0,3).join('').trim();
+      document.getElementById('locName').textContent = short || addr;
+      if (savedRecord) {
+        savedRecord.address = short || addr;
+        try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e) {}
+      }
+    })
+    .catch(() => {
+      document.getElementById('locName').textContent =
+        `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    });
+}
+
+/* ══════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════ */
+function openNavigation() {
+  if (!savedRecord) { showToast('还没有记录停车位置', 'error'); return; }
+  const { lat, lng } = savedRecord;
+
+  // Try to open native map
+  const isIOS     = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isAndroid = /Android/.test(navigator.userAgent);
+
+  if (isIOS) {
+    // Apple Maps
+    window.location.href = `maps://maps.apple.com/?daddr=${lat},${lng}&dirflg=w`;
+    // Fallback to Google Maps after delay
+    setTimeout(() => {
+      window.open(`https://maps.google.com/?daddr=${lat},${lng}&dirflg=w`, '_blank');
+    }, 800);
+  } else if (isAndroid) {
+    // Google Maps / Gaode intent
+    window.location.href = `geo:${lat},${lng}?q=${lat},${lng}(停车位置)`;
+    setTimeout(() => {
+      window.open(`https://maps.google.com/?daddr=${lat},${lng}&dirflg=w`, '_blank');
+    }, 800);
+  } else {
+    window.open(`https://maps.google.com/?daddr=${lat},${lng}&dirflg=w`, '_blank');
+  }
+}
+
+/* ══════════════════════════════════════
+   TOOLS
+══════════════════════════════════════ */
+function takePhoto() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.capture = 'environment';
+  input.onchange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        // Show photo in card
+        const mock = document.querySelector('.loc-photo-mock');
+        mock.style.backgroundImage = `url(${ev.target.result})`;
+        mock.style.backgroundSize = 'cover';
+        mock.style.backgroundPosition = 'center';
+        mock.innerHTML = '';
+        if (savedRecord) {
+          savedRecord.photo = ev.target.result;
+          try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e){}
+        }
+        showToast('📷 照片已保存');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+  input.click();
+}
+
+function addNote() {
+  const prev = savedRecord && savedRecord.note ? savedRecord.note : '';
+  const note = prompt('添加备注（如：A区红色柱子旁）', prev);
+  if (note !== null) {
+    document.getElementById('locSub').textContent = note;
+    if (savedRecord) {
+      savedRecord.note = note;
+      try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e){}
+    }
+    showToast('📝 备注已保存');
+  }
+}
+
+function setReminder() {
+  const mins = prompt('停车提醒（分钟后提醒）：', '120');
+  if (mins && !isNaN(mins) && parseInt(mins) > 0) {
+    const m = parseInt(mins);
+    setTimeout(() => {
+      showToast(`⏰ 你已停车 ${m} 分钟，记得回来取车！`, 'default', 5000);
+    }, m * 60 * 1000);
+    showToast(`⏰ 将在 ${m} 分钟后提醒你`);
+  }
+}
+
+function showHistory() {
+  if (!savedRecord) { showToast('暂无停车记录', 'error'); return; }
+  const t = savedRecord.timeLabel || '--';
+  const a = savedRecord.address  || `${savedRecord.lat?.toFixed(5)}, ${savedRecord.lng?.toFixed(5)}`;
+  alert(`最近一次停车\n\n📍 ${a}\n🕒 ${t}\n精度 ${savedRecord.acc}m`);
+}
+
+function showMenu() {
+  const actions = ['清除停车记录', '关于'];
+  const choice = confirm('是否清除当前停车记录？');
+  if (choice) {
+    savedRecord = null;
+    try { localStorage.removeItem(STATE_KEY); } catch(e){}
+    location.reload();
+  }
+}
+
+/* ══════════════════════════════════════
+   TOAST
+══════════════════════════════════════ */
+let toastTimer = null;
+function showToast(msg, type = 'default', duration = 2400) {
+  const el = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  el.className = 'toast' + (type === 'error' ? ' error' : '');
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+}
+
+/* ══════════════════════════════════════
+   UTILS
+══════════════════════════════════════ */
+function formatTime(d) {
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const hm = d.getHours().toString().padStart(2,'0') + ':' +
+             d.getMinutes().toString().padStart(2,'0');
+  return sameDay ? `今天 ${hm}` :
+    `${d.getMonth()+1}月${d.getDate()}日 ${hm}`;
+}
+
+/* ══════════════════════════════════════
+   WEBVIEW BRIDGE (optional native calls)
+  Native app can inject window.ParkingBridge
+══════════════════════════════════════ */
+window.onNativeLocation = function(lat, lng, acc) {
+  // Called by native WebView bridge if available
+  currentPos = { coords: { latitude: lat, longitude: lng, accuracy: acc } };
+  onPositionSuccess(currentPos);
+};
+</script>
+</body>
+</html>

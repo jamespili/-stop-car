@@ -206,13 +206,15 @@
     width: 70px; height: 70px; border-radius: 10px;
     overflow: hidden; flex-shrink: 0;
     background: #2a2a3e; position: relative;
+    cursor: pointer;
   }
-  .loc-photo-mock::after {
+  /* NEW: 修复照片被遮挡问题，有照片时隐藏C字占位符 */
+  .loc-photo-mock:not(.has-photo)::after {
     content:'C'; position:absolute; right:6px; top:50%;
     transform: translateY(-50%);
     font-size:28px; font-weight:900; color:var(--orange); font-family:sans-serif;
   }
-  .loc-photo-mock .pm-pillar {
+  .loc-photo-mock:not(.has-photo) .pm-pillar {
     position:absolute; right:30px; top:0; bottom:0; width:8px;
     background:rgba(255,255,255,.15);
   }
@@ -338,26 +340,60 @@
 
   .spacer { height: 24px; }
 
-  /* Accuracy pill */
-  .acc-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    background: #F3F4F6; border-radius: 20px;
-    padding: 3px 10px; font-size: 11px; color: var(--text-2);
-    margin-left: 8px;
+  /* ── NEW: MODALS AND BOTTOM SHEETS (不删代码，仅新增) ── */
+  .overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); z-index: 1000;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
   }
-  .acc-pill svg { width: 11px; height: 11px; fill: var(--text-3); }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+
+  .bottom-sheet {
+    position: fixed; bottom: 0; left: 0; width: 100%;
+    background: #fff; border-radius: 20px 20px 0 0;
+    z-index: 1001; transform: translateY(100%); transition: transform 0.3s;
+    padding: 20px; padding-bottom: calc(20px + var(--safe-bottom));
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.1);
+  }
+  .bottom-sheet.show { transform: translateY(0); }
+  .sheet-header { font-size: 16px; font-weight: 700; margin-bottom: 15px; text-align: center; }
+  .map-btn {
+    display: flex; align-items: center; justify-content: center; width: 100%;
+    padding: 14px; margin-bottom: 10px; background: #f3f4f6; border-radius: 12px;
+    font-size: 15px; font-weight: 700; border: none; cursor: pointer; color: var(--text);
+  }
+  .map-btn:active { background: #e5e7eb; }
+
+  .full-page {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: var(--bg); z-index: 1002;
+    transform: translateX(100%); transition: transform 0.3s;
+    display: flex; flex-direction: column;
+  }
+  .full-page.show { transform: translateX(0); }
+  .page-header { display: flex; align-items: center; padding: calc(15px + var(--safe-top)) 20px 15px; background: #fff; box-shadow: var(--shadow); }
+  .back-btn { margin-right: 15px; background: none; border: none; font-size: 16px; font-weight: bold; cursor: pointer; display: flex; align-items: center; }
+  .page-title { font-size: 18px; font-weight: 700; }
+  
+  .list-container { padding: 15px; overflow-y: auto; flex: 1; }
+  .history-item { background: #fff; padding: 15px; border-radius: 12px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); cursor: pointer; }
+  .history-item:active { transform: scale(0.98); }
+  .hi-title { font-weight: 700; font-size: 15px; margin-bottom: 5px; color: var(--text); }
+  .hi-sub { font-size: 12px; color: var(--text-3); display: flex; justify-content: space-between; }
+  
+  .photo-viewer { position: fixed; top:0; left:0; width:100%; height:100%; background:#000; z-index:2000; display:none; align-items:center; justify-content:center; flex-direction:column; }
+  .photo-viewer img { max-width:100%; max-height:80vh; object-fit:contain; border-radius: 8px;}
+  .close-photo { color:#fff; font-size:16px; margin-top:30px; padding:10px 30px; border:1px solid #fff; border-radius:20px; background:none; cursor:pointer;}
 </style>
 </head>
 <body>
 <div class="app">
 
-  <!-- Toast -->
   <div class="toast" id="toast">
     <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
     <span id="toastMsg">停车位置已记录！</span>
   </div>
 
-  <!-- Status Bar -->
   <div class="status-bar">
     <span id="clock">--:--</span>
     <div class="status-icons">
@@ -367,10 +403,8 @@
     </div>
   </div>
 
-  <!-- Scroll Area -->
   <div class="scroll-area">
 
-    <!-- Header -->
     <div class="header">
       <div>
         <h1>停车记录</h1>
@@ -385,7 +419,6 @@
       </button>
     </div>
 
-    <!-- Permission Prompt -->
     <div class="perm-prompt" id="permPrompt">
       <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
       <div class="perm-prompt-text">
@@ -395,16 +428,14 @@
       <button class="perm-btn" onclick="requestLocation()">授权</button>
     </div>
 
-    <!-- Signal Warning -->
     <div class="signal-warn" id="signalWarn">
       <svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
       <div class="signal-warn-text">
-        <strong>定位信号弱（地下停车场）</strong><br>
-        建议同时：📷 拍照记录柱号 · 📝 添加备注辅助找车
+        <strong>定位信号弱（如地下车库）</strong><br>
+        直接点 📷 拍照！拍完直接记录，无信号也能找车。
       </div>
     </div>
 
-    <!-- Main Record Button -->
     <div class="record-section">
       <button class="record-btn" id="recordBtn" onclick="handleRecord(event)">
         <div class="car-icon-wrap">
@@ -415,7 +446,6 @@
       </button>
     </div>
 
-    <!-- Location Card -->
     <div class="card" id="locCard">
       <div class="card-inner">
         <div class="loc-card-header">
@@ -423,13 +453,11 @@
           <span class="badge gray" id="locBadge">未记录</span>
         </div>
 
-        <!-- Empty state -->
         <div class="empty-card" id="emptyState">
           <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99z"/></svg>
           <p>你还没有记录停车位置<br>点击上方大按钮开始记录</p>
         </div>
 
-        <!-- Recorded state -->
         <div class="loc-body" id="locBody" style="display:none">
           <div class="loc-info">
             <div class="loc-name">
@@ -443,13 +471,15 @@
                 <svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg>
                 <span id="locTime">--</span>
               </span>
-              <span>
+              <span id="accWrap">
                 <svg viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0013 3.06V1h-2v2.06A8.994 8.994 0 003.06 11H1v2h2.06A8.994 8.994 0 0011 20.94V23h2v-2.06A8.994 8.994 0 0020.94 13H23v-2h-2.06z"/></svg>
                 精度 <span id="locAcc">--</span>m
               </span>
             </div>
           </div>
-          <div class="loc-photo-mock"><div class="pm-pillar"></div></div>
+          <div class="loc-photo-mock" onclick="openFullPhoto()">
+            <div class="pm-pillar"></div>
+          </div>
         </div>
       </div>
 
@@ -465,7 +495,6 @@
       </div>
     </div>
 
-    <!-- Quick Tools -->
     <div class="section-title">快捷工具</div>
     <div class="tools-grid">
       <button class="tool-item" onclick="takePhoto()">
@@ -493,12 +522,11 @@
         <div class="tool-icon ti-nav">
           <svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
         </div>
-        <span class="tool-label">路线预览</span>
-        <span class="tool-sublabel">查看路线</span>
+        <span class="tool-label">去找车</span>
+        <span class="tool-sublabel">唤起地图</span>
       </button>
     </div>
 
-    <!-- Map Preview -->
     <div class="card map-card">
       <div class="map-header"><h3>位置预览</h3></div>
       <div class="map-wrap" id="mapWrap">
@@ -515,17 +543,14 @@
           <rect x="5" y="115" width="78" height="65" rx="6" fill="#d4dce8" opacity="0.6"/>
           <rect x="170" y="5" width="80" height="62" rx="6" fill="#c8d8e8" opacity="0.6"/>
           <rect x="170" y="115" width="110" height="65" rx="6" fill="#c8d8e8" opacity="0.5"/>
-          <!-- animated dashed path -->
           <path id="navPath" d="M75 145 Q100 120 120 100 Q130 92 145 88 Q160 82 178 65 Q188 55 192 42"
                 stroke="#2F80ED" stroke-width="2.5" stroke-dasharray="7,5" fill="none" stroke-linecap="round"
                 stroke-dashoffset="200">
             <animate attributeName="stroke-dashoffset" from="200" to="0" dur="2s" fill="freeze"/>
           </path>
-          <!-- User dot -->
           <circle cx="75" cy="145" r="10" fill="#2F80ED" opacity="0.2"/>
           <circle cx="75" cy="145" r="6"  fill="#2F80ED"/>
           <circle cx="75" cy="145" r="3"  fill="white"/>
-          <!-- Car marker -->
           <circle cx="192" cy="42" r="15" fill="#2F80ED"/>
           <text x="192" y="47" text-anchor="middle" font-size="14" fill="white">🚗</text>
         </svg>
@@ -543,32 +568,72 @@
     </div>
 
     <div class="spacer"></div>
-  </div><!-- /scroll-area -->
-
-  <!-- Bottom Nav -->
-  <div class="bottom-nav">
+  </div><div class="bottom-nav">
     <button class="nav-item active">
       <div class="nav-icon"><div class="p-badge">P</div></div>
       <span class="nav-label" style="color:var(--blue);font-weight:700;">停车</span>
     </button>
-    <button class="nav-item" onclick="showHistory()">
+    <button class="nav-item" onclick="openHistoryPage()">
       <div class="nav-icon"><svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg></div>
       <span class="nav-label">记录</span>
     </button>
-    <button class="nav-item">
+    <button class="nav-item" onclick="openMinePage()">
       <div class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></div>
       <span class="nav-label">我的</span>
     </button>
   </div>
-</div><!-- /app -->
+</div><div class="overlay" id="uiOverlay" onclick="closeAllUI()"></div>
+
+<div class="bottom-sheet" id="mapSheet">
+  <div class="sheet-header">选择地图应用进行导航</div>
+  <button class="map-btn" onclick="launchMap('gaode')">高德地图</button>
+  <button class="map-btn" onclick="launchMap('baidu')">百度地图</button>
+  <button class="map-btn" onclick="launchMap('tencent')">腾讯地图</button>
+  <button class="map-btn" onclick="launchMap('apple')">苹果地图</button>
+  <button class="map-btn" onclick="launchMap('web')" style="background:#fff; border:1px solid #ddd;">浏览器打开地图</button>
+</div>
+
+<div class="full-page" id="historyPage">
+  <div class="page-header">
+    <button class="back-btn" onclick="closeAllUI()">❮</button>
+    <div class="page-title">全部停车记录</div>
+  </div>
+  <div class="list-container" id="historyList">
+    </div>
+</div>
+
+<div class="full-page" id="minePage">
+  <div class="page-header">
+    <button class="back-btn" onclick="closeAllUI()">❮</button>
+    <div class="page-title">我的经验停车地</div>
+  </div>
+  <div class="list-container" id="mineList">
+    <div class="history-item">
+      <div class="hi-title">🌟 万达广场B2层</div>
+      <div class="hi-sub"><span>D区离直梯最近，不易堵车</span></div>
+    </div>
+    <div class="history-item">
+      <div class="hi-title">🌟 人民医院西侧胡同</div>
+      <div class="hi-sub"><span>免费且一般早上9点前有空位</span></div>
+    </div>
+    <button class="map-btn" onclick="addMineExp()" style="margin-top:20px;background:var(--blue-light);color:var(--blue);">+ 添加一条经验车位</button>
+  </div>
+</div>
+
+<div class="photo-viewer" id="photoViewer">
+  <img id="fullSizeImg" src="" />
+  <button class="close-photo" onclick="closeFullPhoto()">关闭图片</button>
+</div>
 
 <script>
 /* ══════════════════════════════════════
    STATE
 ══════════════════════════════════════ */
 const STATE_KEY = 'parkingRecord_v2';
+const HISTORY_KEY = 'parkingHistory_v2';
 let currentPos = null;   // live GPS position
 let savedRecord = null;  // persisted record
+let pendingPhoto = null; // 还没点大按钮前拍的照片
 let watchId = null;
 let locationGranted = false;
 
@@ -601,7 +666,6 @@ function initLocation() {
     showPermPrompt(false);
     return;
   }
-  // Try silently first
   navigator.permissions && navigator.permissions.query({name:'geolocation'})
     .then(result => {
       if (result.state === 'granted') {
@@ -614,7 +678,6 @@ function initLocation() {
       }
     })
     .catch(() => {
-      // permissions API not available (iOS), try directly
       startWatch();
     });
 }
@@ -663,7 +726,6 @@ function onPositionError(err) {
   };
   setGpsState('error', msgs[err.code] || '定位失败');
   if (err.code === 1) {
-    // Show hint to go to settings
     showToast('请在设置 > 隐私 > 位置服务中开启', 'error', 3500);
   } else {
     document.getElementById('signalWarn').classList.add('show');
@@ -684,7 +746,7 @@ function showPermPrompt(show) {
 }
 
 /* ══════════════════════════════════════
-   RECORD
+   RECORD & HISTORY (修改：支持无定位仅存照片，以及存入历史)
 ══════════════════════════════════════ */
 function handleRecord(e) {
   // Ripple effect
@@ -699,15 +761,14 @@ function handleRecord(e) {
   btn.appendChild(ripple);
   setTimeout(() => ripple.remove(), 700);
 
-  // Vibrate
   if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
 
-  if (!currentPos) {
+  // 修改：如果没有定位，但是有刚拍的照片，允许记录！
+  if (!currentPos && !pendingPhoto) {
     if (!locationGranted) {
-      showToast('请先授权位置权限', 'error');
-      showPermPrompt(true);
+      showToast('请先授权位置或拍张照片', 'error');
     } else {
-      showToast('正在获取定位，请稍候…', 'error');
+      showToast('正在获取定位，或请直接拍张照片！', 'error');
     }
     return;
   }
@@ -717,24 +778,37 @@ function handleRecord(e) {
 
 function saveRecord(pos) {
   const now = new Date();
+  
+  // 如果没有pos，说明是纯照片记录
+  const isPhotoOnly = !pos;
+  
   savedRecord = {
-    lat:  pos.coords.latitude,
-    lng:  pos.coords.longitude,
-    acc:  Math.round(pos.coords.accuracy),
+    lat:  isPhotoOnly ? null : pos.coords.latitude,
+    lng:  isPhotoOnly ? null : pos.coords.longitude,
+    acc:  isPhotoOnly ? null : Math.round(pos.coords.accuracy),
     time: now.toISOString(),
-    timeLabel: formatTime(now)
+    timeLabel: formatTime(now),
+    photo: pendingPhoto || (savedRecord ? savedRecord.photo : null),
+    note: savedRecord ? savedRecord.note : null
   };
 
-  // Persist
+  // 存入当前状态
   try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e){}
+  
+  // 追加到历史记录
+  addToHistory(savedRecord);
 
   // Update UI
+  pendingPhoto = null; // 清空暂存照片
   renderRecord(savedRecord);
   markBtnRecorded();
-  showToast('✅ 停车位置已记录！');
-
-  // Reverse geocode
-  reverseGeocode(savedRecord.lat, savedRecord.lng);
+  
+  if (isPhotoOnly) {
+    showToast('✅ 已通过照片记录停车位置！');
+  } else {
+    showToast('✅ 停车位置已记录！');
+    reverseGeocode(savedRecord.lat, savedRecord.lng);
+  }
 }
 
 function loadSavedRecord() {
@@ -754,14 +828,35 @@ function renderRecord(rec) {
   document.getElementById('cardActions').style.display = 'flex';
   document.getElementById('locBadge').className = 'badge green';
   document.getElementById('locBadge').textContent = '已记录';
-  document.getElementById('locCoords').textContent =
-    `${rec.lat.toFixed(6)}, ${rec.lng.toFixed(6)}`;
+  
   document.getElementById('locTime').textContent = rec.timeLabel || '--';
-  document.getElementById('locAcc').textContent  = rec.acc || '--';
-  if (rec.address) {
-    document.getElementById('locName').textContent = rec.address;
+  
+  // UI渲染：区分有无定位
+  if (rec.lat && rec.lng) {
+      document.getElementById('locCoords').textContent = `${rec.lat.toFixed(6)}, ${rec.lng.toFixed(6)}`;
+      document.getElementById('accWrap').style.display = 'inline-flex';
+      document.getElementById('locAcc').textContent  = rec.acc || '--';
+      if (rec.address) {
+        document.getElementById('locName').textContent = rec.address;
+      } else {
+        document.getElementById('locName').textContent = '解析地址中…';
+      }
   } else {
-    document.getElementById('locName').textContent = '解析地址中…';
+      document.getElementById('locCoords').textContent = "无GPS坐标";
+      document.getElementById('accWrap').style.display = 'none';
+      document.getElementById('locName').textContent = '地下无信号 (看图找车)';
+  }
+
+  // 渲染照片
+  const mock = document.querySelector('.loc-photo-mock');
+  if (rec.photo) {
+      mock.classList.add('has-photo');
+      mock.style.backgroundImage = `url(${rec.photo})`;
+      mock.style.backgroundSize = 'cover';
+      mock.style.backgroundPosition = 'center';
+  } else {
+      mock.classList.remove('has-photo');
+      mock.style.backgroundImage = 'none';
   }
 }
 
@@ -775,28 +870,45 @@ function markBtnRecorded() {
 }
 
 function reRecord() {
-  if (!currentPos) { showToast('定位未就绪，请稍候', 'error'); return; }
   if (confirm('确定要重新记录停车位置吗？')) {
-    saveRecord(currentPos);
+      if (currentPos || pendingPhoto) {
+          saveRecord(currentPos);
+      } else {
+          showToast('需获取定位或重新拍张照片', 'error');
+      }
   }
+}
+
+// 历史记录数组管理
+function addToHistory(record) {
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    // 避免短时间重复(例如同一分钟内)
+    history = history.filter(h => h.time !== record.time);
+    history.unshift(record);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
 }
 
 /* ══════════════════════════════════════
    REVERSE GEOCODE
-  使用开放的 nominatim（离线可换高德/腾讯）
 ══════════════════════════════════════ */
 function reverseGeocode(lat, lng) {
+  if(!lat || !lng) return;
   const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=zh`;
   fetch(url, { headers: {'Accept-Language':'zh'} })
     .then(r => r.json())
     .then(data => {
       const addr = data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-      // Shorten
       const short = addr.split(',').slice(0,3).join('').trim();
       document.getElementById('locName').textContent = short || addr;
       if (savedRecord) {
         savedRecord.address = short || addr;
         try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e) {}
+        // 同步更新历史里最新的一条
+        let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+        if(history.length>0 && history[0].time === savedRecord.time) {
+            history[0].address = short || addr;
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+        }
       }
     })
     .catch(() => {
@@ -806,32 +918,41 @@ function reverseGeocode(lat, lng) {
 }
 
 /* ══════════════════════════════════════
-   NAVIGATION
+   NAVIGATION (修改：无定位看图，有定位选地图)
 ══════════════════════════════════════ */
 function openNavigation() {
   if (!savedRecord) { showToast('还没有记录停车位置', 'error'); return; }
-  const { lat, lng } = savedRecord;
-
-  // Try to open native map
-  const isIOS     = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isAndroid = /Android/.test(navigator.userAgent);
-
-  if (isIOS) {
-    // Apple Maps
-    window.location.href = `maps://maps.apple.com/?daddr=${lat},${lng}&dirflg=w`;
-    // Fallback to Google Maps after delay
-    setTimeout(() => {
-      window.open(`https://maps.google.com/?daddr=${lat},${lng}&dirflg=w`, '_blank');
-    }, 800);
-  } else if (isAndroid) {
-    // Google Maps / Gaode intent
-    window.location.href = `geo:${lat},${lng}?q=${lat},${lng}(停车位置)`;
-    setTimeout(() => {
-      window.open(`https://maps.google.com/?daddr=${lat},${lng}&dirflg=w`, '_blank');
-    }, 800);
-  } else {
-    window.open(`https://maps.google.com/?daddr=${lat},${lng}&dirflg=w`, '_blank');
+  
+  // 核心修改：如果没有经纬度（地下车库），直接放大照片找车
+  if (!savedRecord.lat && savedRecord.photo) {
+      showToast('当前记录无定位，请根据照片找车');
+      openFullPhoto();
+      return;
   }
+  
+  // 如果有经纬度，呼出选择地图的菜单
+  document.getElementById('uiOverlay').classList.add('show');
+  document.getElementById('mapSheet').classList.add('show');
+}
+
+function launchMap(type) {
+    const { lat, lng } = savedRecord;
+    closeAllUI();
+    
+    if (type === 'apple') {
+        window.location.href = `maps://maps.apple.com/?daddr=${lat},${lng}&dirflg=w`;
+    } else if (type === 'gaode') {
+        // 尝试呼起高德APP
+        window.location.href = `iosamap://navi?sourceApplication=ParkingApp&poiname=停车位置&lat=${lat}&lon=${lng}&dev=0&style=2`;
+        setTimeout(()=>{ window.location.href = `androidamap://navi?sourceApplication=ParkingApp&poiname=停车位置&lat=${lat}&lon=${lng}&dev=0&style=2`; }, 200);
+    } else if (type === 'baidu') {
+        window.location.href = `baidumap://map/direction?destination=${lat},${lng}&mode=walking`;
+    } else if (type === 'tencent') {
+        window.location.href = `qqmap://map/routeplan?type=walk&tocoord=${lat},${lng}&to=停车位置`;
+    } else {
+        // 网页版备用
+        window.open(`https://maps.google.com/?daddr=$${lat},${lng}&dirflg=w`, '_blank');
+    }
 }
 
 /* ══════════════════════════════════════
@@ -845,22 +966,53 @@ function takePhoto() {
     if (file) {
       const reader = new FileReader();
       reader.onload = (ev) => {
-        // Show photo in card
+        const photoData = ev.target.result;
+        
+        // 显示照片并移除遮挡字母
         const mock = document.querySelector('.loc-photo-mock');
-        mock.style.backgroundImage = `url(${ev.target.result})`;
+        mock.classList.add('has-photo');
+        mock.style.backgroundImage = `url(${photoData})`;
         mock.style.backgroundSize = 'cover';
         mock.style.backgroundPosition = 'center';
-        mock.innerHTML = '';
+
         if (savedRecord) {
-          savedRecord.photo = ev.target.result;
+          savedRecord.photo = photoData;
           try { localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord)); } catch(e){}
+          // 同步历史记录
+          let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+          if(history.length>0 && history[0].time === savedRecord.time) {
+              history[0].photo = photoData;
+              localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+          }
+          showToast('📷 照片已附加到当前记录');
+        } else {
+          pendingPhoto = photoData;
+          showToast('📷 照片暂存成功！请点击上方大按钮保存记录');
+          // 哪怕还没记录，我们也把UI撑开让他看图
+          document.getElementById('emptyState').style.display = 'none';
+          document.getElementById('locBody').style.display    = 'flex';
+          document.getElementById('locName').textContent = '未锁定 (待记录)';
         }
-        showToast('📷 照片已保存');
       };
       reader.readAsDataURL(file);
     }
   };
   input.click();
+}
+
+// 图片全屏放大功能
+function openFullPhoto() {
+    let targetSrc = '';
+    if (savedRecord && savedRecord.photo) targetSrc = savedRecord.photo;
+    else if (pendingPhoto) targetSrc = pendingPhoto;
+    
+    if (targetSrc) {
+        document.getElementById('fullSizeImg').src = targetSrc;
+        document.getElementById('photoViewer').style.display = 'flex';
+    }
+}
+function closeFullPhoto() {
+    document.getElementById('photoViewer').style.display = 'none';
 }
 
 function addNote() {
@@ -887,16 +1039,72 @@ function setReminder() {
   }
 }
 
-function showHistory() {
-  if (!savedRecord) { showToast('暂无停车记录', 'error'); return; }
-  const t = savedRecord.timeLabel || '--';
-  const a = savedRecord.address  || `${savedRecord.lat?.toFixed(5)}, ${savedRecord.lng?.toFixed(5)}`;
-  alert(`最近一次停车\n\n📍 ${a}\n🕒 ${t}\n精度 ${savedRecord.acc}m`);
+/* ══════════════════════════════════════
+   NEW: 历史与经验页面逻辑
+══════════════════════════════════════ */
+function openHistoryPage() {
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    const list = document.getElementById('historyList');
+    
+    if (history.length === 0) {
+        list.innerHTML = '<div style="text-align:center;color:#999;margin-top:50px;">暂无停车记录</div>';
+    } else {
+        list.innerHTML = history.map(h => {
+            const locText = h.address || (h.lat ? `坐标: ${h.lat.toFixed(4)}, ${h.lng.toFixed(4)}` : '未定位 (仅照片)');
+            return `
+            <div class="history-item" onclick="restoreHistory('${h.time}')">
+                <div class="hi-title">📍 ${locText}</div>
+                <div class="hi-sub">
+                    <span>🕒 ${h.timeLabel}</span>
+                    <span style="color:var(--blue)">${h.photo ? '📸 有照片' : ''}</span>
+                </div>
+            </div>`;
+        }).join('');
+    }
+    document.getElementById('historyPage').classList.add('show');
 }
 
+function restoreHistory(timeStr) {
+    if(!confirm('是否在首页查看这条历史记录？')) return;
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    let rec = history.find(h => h.time === timeStr);
+    if (rec) {
+        savedRecord = rec;
+        localStorage.setItem(STATE_KEY, JSON.stringify(savedRecord));
+        renderRecord(savedRecord);
+        markBtnRecorded();
+        closeAllUI();
+        showToast('已切换至历史记录');
+    }
+}
+
+function openMinePage() {
+    document.getElementById('minePage').classList.add('show');
+}
+function addMineExp() {
+    const text = prompt("请输入你的经验车位信息（如：XX商场B2层D区）：");
+    if(text) {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.innerHTML = `<div class="hi-title">🌟 ${text}</div><div class="hi-sub"><span>刚刚添加</span></div>`;
+        // 插入在按钮前面
+        const list = document.getElementById('mineList');
+        list.insertBefore(item, list.lastElementChild);
+        showToast('添加成功！');
+    }
+}
+
+function closeAllUI() {
+    document.getElementById('uiOverlay').classList.remove('show');
+    document.getElementById('mapSheet').classList.remove('show');
+    document.getElementById('historyPage').classList.remove('show');
+    document.getElementById('minePage').classList.remove('show');
+}
+
+function showHistory() { openHistoryPage(); } // 兼容旧调用的别名
+
 function showMenu() {
-  const actions = ['清除停车记录', '关于'];
-  const choice = confirm('是否清除当前停车记录？');
+  const choice = confirm('是否清除当前首页显示的停车记录？（不会删除历史记录里的数据）');
   if (choice) {
     savedRecord = null;
     try { localStorage.removeItem(STATE_KEY); } catch(e){}
@@ -929,12 +1137,7 @@ function formatTime(d) {
     `${d.getMonth()+1}月${d.getDate()}日 ${hm}`;
 }
 
-/* ══════════════════════════════════════
-   WEBVIEW BRIDGE (optional native calls)
-  Native app can inject window.ParkingBridge
-══════════════════════════════════════ */
 window.onNativeLocation = function(lat, lng, acc) {
-  // Called by native WebView bridge if available
   currentPos = { coords: { latitude: lat, longitude: lng, accuracy: acc } };
   onPositionSuccess(currentPos);
 };
